@@ -197,7 +197,7 @@ class OverlayController(private val service: NotificationCaptureService) {
                         if (dragging) {
                             p.x = (startX + dx).toInt(); p.y = (startY + dy).toInt()
                             runCatching { wm.updateViewLayout(v, p) }
-                            trash?.hovered = isOverTrash(e.rawX, e.rawY)
+                            trash?.overTarget = isOverTrash(e.rawX, e.rawY)
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

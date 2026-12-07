@@ -120,7 +120,7 @@ class BubbleView(context: Context) : View(context) {
 /** The "drop here to dismiss" target shown at the bottom of the screen while dragging a bubble. */
 @SuppressLint("ViewConstructor")
 class TrashView(context: Context) : View(context) {
-    var hovered = false
+    var overTarget = false
         set(v) {
             if (field != v) { field = v; animate().scaleX(if (v) 1.25f else 1f).scaleY(if (v) 1.25f else 1f).setDuration(120).start() }
         }
