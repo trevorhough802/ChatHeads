@@ -33,7 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -167,6 +169,20 @@ private fun GroupPanel(controller: OverlayController, group: BubbleGroup, autopl
                 ItemCard(controller, group, item, autoplay)
             }
         }
+
+        // Sticky reply box for the newest notification that supports quick reply.
+        HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.08f))
+        val replyTarget = group.items.firstOrNull { it.replyAction != null }
+        if (replyTarget != null) {
+            ReplyBar(controller, replyTarget, showTarget = group.items.count { it.replyAction != null } > 1)
+        } else if (group.items.isNotEmpty()) {
+            Text(
+                "${group.appLabel} doesn't offer quick reply for this notification. Tap Open to answer in the app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
     }
 }
 
@@ -198,7 +214,6 @@ private fun ItemCard(controller: OverlayController, group: BubbleGroup, item: Po
             }
         }
 
-        if (item.replyAction != null) ReplyBar(controller, item)
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.contentIntent != null) {
@@ -221,27 +236,53 @@ private fun ItemCard(controller: OverlayController, group: BubbleGroup, item: Po
 }
 
 @Composable
-private fun ReplyBar(controller: OverlayController, item: PopupItem) {
+private fun ReplyBar(controller: OverlayController, item: PopupItem, showTarget: Boolean) {
     var text by remember(item.sbnKey) { mutableStateOf("") }
-    val label = item.replyAction?.remoteInputs?.firstOrNull()?.label?.toString() ?: "Reply"
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            placeholder = { Text(label) },
-            shape = RoundedCornerShape(24.dp),
-            maxLines = 4,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-            ),
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(
-            onClick = { if (text.isNotBlank() && controller.sendReply(item, text.trim())) text = "" },
-            enabled = text.isNotBlank(),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary)
+    var failed by remember(item.sbnKey) { mutableStateOf(false) }
+    val inputs = item.replyAction?.remoteInputs.orEmpty()
+    val label = inputs.firstOrNull()?.label?.toString()?.takeIf { it.isNotBlank() } ?: "Reply"
+    val choices = inputs.flatMap { it.choices?.map { c -> c.toString() }.orEmpty() }
+    val send: (String, Boolean) -> Unit = { msg, choice ->
+        failed = !controller.sendReply(item, msg, choice)
+        if (!failed) text = ""
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showTarget) {
+            Text(
+                "Replying to ${item.record.headline()}", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (choices.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(choices) { c ->
+                    SuggestionChip(onClick = { send(c, true) }, label = { Text(c, maxLines = 1) })
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; failed = false },
+                placeholder = { Text(label) },
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
+            FilledIconButton(
+                onClick = { if (text.isNotBlank()) send(text.trim(), false) },
+                enabled = text.isNotBlank(),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+            }
+        }
+        if (failed) {
+            Text("Couldn't send. Try opening the app instead.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -70,6 +70,7 @@ class OverlayController(private val service: NotificationCaptureService) {
     var blurActive by mutableStateOf(false)
         private set
 
+    private val pinnedUntil = HashMap<String, Long>()
     private var popupRoot: View? = null
     private var popupOwner: OverlayLifecycleOwner? = null
     private var trash: TrashView? = null
@@ -95,7 +96,7 @@ class OverlayController(private val service: NotificationCaptureService) {
         val group = groups.firstOrNull { it.key == groupKey } ?: createGroup(groupKey, record) ?: return
 
         val actions = n.actions?.toList().orEmpty()
-        val reply = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        val reply = findReplyAction(n, actions)
         val item = PopupItem(
             record = record,
             sbnKey = sbn.key,
@@ -118,8 +119,19 @@ class OverlayController(private val service: NotificationCaptureService) {
         }
     }
 
+    /** Finds the quick-reply action: phone actions first, then the Wear OS actions some messengers only put there. */
+    private fun findReplyAction(n: Notification, actions: List<Notification.Action>): Notification.Action? {
+        fun pick(list: List<Notification.Action>) =
+            list.firstOrNull { a -> a.actionIntent != null && a.remoteInputs?.any { it.allowFreeFormInput } == true }
+                ?: list.firstOrNull { a -> a.actionIntent != null && !a.remoteInputs.isNullOrEmpty() }
+        @Suppress("DEPRECATION")
+        val wear = runCatching { Notification.WearableExtender(n).actions.toList() }.getOrDefault(emptyList())
+        return pick(actions) ?: pick(wear)
+    }
+
     fun onRemoved(sbnKey: String) {
         if (!settings.removeBubbleWhenCleared) return
+        if ((pinnedUntil[sbnKey] ?: 0L) > System.currentTimeMillis()) return
         groups.toList().forEach { g ->
             if (g.items.removeAll { it.sbnKey == sbnKey }) {
                 g.view.count = g.items.size
@@ -285,7 +297,7 @@ class OverlayController(private val service: NotificationCaptureService) {
 
         val owner = OverlayLifecycleOwner()
         val compose = ComposeView(ctx).apply {
-            setContent { ChatHeadsTheme(settings) { PopupScreen(this@OverlayController) } }
+            setContent { ChatHeadsTheme(settings, forNotification = true) { PopupScreen(this@OverlayController) } }
         }
         val root = object : FrameLayout(ctx) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -353,13 +365,18 @@ class OverlayController(private val service: NotificationCaptureService) {
         action.actionIntent?.sendFromOverlay(ctx)
     }
 
-    fun sendReply(item: PopupItem, text: String): Boolean {
+    fun sendReply(item: PopupItem, text: String, fromChoice: Boolean = false): Boolean {
         val action = item.replyAction ?: return false
         val inputs = action.remoteInputs ?: return false
         val intent = Intent()
         val results = Bundle()
         inputs.forEach { results.putCharSequence(it.resultKey, text) }
         RemoteInput.addResultsToIntent(inputs, intent, results)
+        if (Build.VERSION.SDK_INT >= 28) {
+            RemoteInput.setResultsSource(intent, if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT)
+        }
+        // Keep the conversation on screen even if the app clears its notification after the reply.
+        pinnedUntil[item.sbnKey] = System.currentTimeMillis() + 4000
         val ok = action.actionIntent?.sendFromOverlay(ctx, intent) ?: false
         if (ok) item.sentReplies.add(text)
         return ok

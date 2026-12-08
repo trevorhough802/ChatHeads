@@ -43,6 +43,12 @@ import app.chatheads.data.ThemeMode
 import app.chatheads.ui.UpdateSettings
 import app.chatheads.ui.theme.AccentPresets
 import app.chatheads.ui.theme.GlassSurface
+import app.chatheads.ui.theme.ChatHeadsTheme
+import app.chatheads.data.ThemePresets
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,7 +56,16 @@ fun CustomizeScreen(settings: AppSettings, update: UpdateSettings) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         ScreenTitle("Style", "Make the chat heads and pop-ups your own.")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PreviewCard()
+            ChatHeadsTheme(settings, forNotification = true) { PreviewCard() }
+
+            SectionLabel("Preset themes")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ThemePresets) { preset ->
+                    ChatHeadsTheme(settings.withPreset(preset), forNotification = true) {
+                        PresetCard(preset.name, selected = settings.matches(preset)) { update { it.withPreset(preset) } }
+                    }
+                }
+            }
 
             SectionLabel("Appearance")
             GlassSurface(Modifier.fillMaxWidth()) {
@@ -86,6 +101,8 @@ fun CustomizeScreen(settings: AppSettings, update: UpdateSettings) {
                             }
                         }
                     }
+                    Text("Pop-up text colour", fontWeight = FontWeight.SemiBold)
+                    TextColorPicker(settings.textColor) { c -> update { it.copy(textColor = c) } }
                 }
             }
             if (Build.VERSION.SDK_INT >= 31) {
@@ -197,6 +214,80 @@ private fun PreviewCard() {
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) { Text("Check out this view 😍🏔️") }
             }
+        }
+    }
+}
+
+private val TextColorPresets = listOf(
+    0xFFFFFFFF, 0xFF000000, 0xFFE3ECFF, 0xFFFFE8B0, 0xFF5CFFF0, 0xFFFFC1D9,
+    0xFFB9F6CA, 0xFFD1C4FF, 0xFF06344A, 0xFF4A1020, 0xFF0B3D2E,
+).map { it.toInt() }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TextColorPicker(current: Int, onPick: (Int) -> Unit) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Automatic: follows light / dark mode
+        val autoSelected = current == 0
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color.White, Color.Black)))
+                .border(if (autoSelected) 3.dp else 1.dp, if (autoSelected) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.3f), CircleShape)
+                .clickable { onPick(0) },
+            contentAlignment = Alignment.Center,
+        ) { Text("A", color = Color(0xFF7F7F7F), fontWeight = FontWeight.Bold) }
+        TextColorPresets.forEach { c ->
+            val selected = current == c
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(Color(c))
+                    .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.3f), CircleShape)
+                    .clickable { onPick(c) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) Icon(
+                    Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp),
+                    tint = if (ColorUtils.calculateLuminance(c) > 0.5) Color.Black else Color.White,
+                )
+            }
+        }
+    }
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(if (current == 0) 0xFFFF8080.toInt() else current, it) }
+    Text(
+        if (current == 0) "Automatic: dark text in light mode, light text in dark mode." else "Custom hue",
+        style = MaterialTheme.typography.bodySmall, color = onSurface.copy(alpha = 0.65f),
+    )
+    Slider(
+        value = hsv[0], valueRange = 0f..359f,
+        onValueChange = { h -> onPick(Color.hsv(h, 0.45f, 1f).toArgb()) },
+    )
+}
+
+@Composable
+private fun PresetCard(name: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(width = 124.dp, height = 150.dp).clip(MaterialTheme.shapes.large)
+            .background(Brush.linearGradient(listOf(Color(0xFFFF8A65), Color(0xFF7C4DFF), Color(0xFF00BCD4))))
+            .border(if (selected) 3.dp else 0.dp, if (selected) scheme.primary else Color.Transparent, MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+    ) {
+        GlassSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(scheme.primary))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Aa 😄", fontWeight = FontWeight.Bold, color = scheme.onSurface, style = MaterialTheme.typography.labelLarge)
+                }
+                Text(name, color = scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.Check, contentDescription = "Selected", tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                    .background(scheme.primary, CircleShape).padding(3.dp),
+            )
         }
     }
 }

@@ -57,12 +57,12 @@ fun isDark(settings: AppSettings): Boolean = when {
 }
 
 @Composable
-fun ChatHeadsTheme(settings: AppSettings, content: @Composable () -> Unit) {
+fun ChatHeadsTheme(settings: AppSettings, forNotification: Boolean = false, content: @Composable () -> Unit) {
     val dark = isDark(settings)
     val context = LocalContext.current
     val accent = Color(settings.accent)
     val amoled = settings.popupStyle == PopupStyle.AMOLED
-    val scheme = when {
+    val baseScheme = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= 31 ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> darkColorScheme(
@@ -88,6 +88,11 @@ fun ChatHeadsTheme(settings: AppSettings, content: @Composable () -> Unit) {
             surfaceVariant = Color(0xFFE9E7F2),
         )
     }
+    // Custom text colour applies to the chat head pop-ups (and their previews).
+    val scheme = if (forNotification && settings.textColor != 0) {
+        val t = Color(settings.textColor)
+        baseScheme.copy(onSurface = t, onBackground = t, onSurfaceVariant = t.copy(alpha = 0.8f))
+    } else baseScheme
     val glass = GlassSpec(
         style = settings.popupStyle,
         opacity = settings.glassOpacity,
