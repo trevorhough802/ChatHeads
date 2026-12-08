@@ -1,0 +1,129 @@
+package app.chatheads.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+enum class PopupStyle(val label: String, val description: String) {
+    LIQUID_GLASS("Liquid glass", "See-through with a blurred backdrop and glossy edges"),
+    FROSTED("Frosted", "Softer, more opaque frosted panel"),
+    SOLID("Solid", "Classic opaque card"),
+    AMOLED("AMOLED", "Pure black with an accent outline"),
+}
+
+data class AppSettings(
+    val serviceEnabled: Boolean = true,
+    /** When true every app gets chat heads except the ones in [appExceptions]; when false only the exceptions do. */
+    val allAppsByDefault: Boolean = true,
+    val appExceptions: Set<String> = emptySet(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    val accent: Int = 0xFF7C5CFF.toInt(),
+    val popupStyle: PopupStyle = PopupStyle.LIQUID_GLASS,
+    val glassOpacity: Float = 0.42f,
+    val blurRadius: Int = 36,
+    val cornerRadius: Int = 28,
+    val bubbleSizeDp: Int = 60,
+    val showBadge: Boolean = true,
+    val autoplayVideo: Boolean = true,
+    val ignoreOngoing: Boolean = true,
+    val removeBubbleWhenCleared: Boolean = true,
+    val groupByConversation: Boolean = false,
+    val recordHistory: Boolean = true,
+    val historyForAllApps: Boolean = true,
+) {
+    fun isAppEnabled(pkg: String): Boolean = allAppsByDefault != (pkg in appExceptions)
+
+    fun toggleApp(pkg: String): AppSettings =
+        copy(appExceptions = if (pkg in appExceptions) appExceptions - pkg else appExceptions + pkg)
+
+    fun allOn() = copy(allAppsByDefault = true, appExceptions = emptySet())
+    fun allOff() = copy(allAppsByDefault = false, appExceptions = emptySet())
+}
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+class SettingsRepository(private val context: Context) {
+    private object K {
+        val serviceEnabled = booleanPreferencesKey("service_enabled")
+        val allAppsByDefault = booleanPreferencesKey("all_apps_default")
+        val appExceptions = stringSetPreferencesKey("app_exceptions")
+        val themeMode = stringPreferencesKey("theme_mode")
+        val dynamicColor = booleanPreferencesKey("dynamic_color")
+        val accent = intPreferencesKey("accent")
+        val popupStyle = stringPreferencesKey("popup_style")
+        val glassOpacity = floatPreferencesKey("glass_opacity")
+        val blurRadius = intPreferencesKey("blur_radius")
+        val cornerRadius = intPreferencesKey("corner_radius")
+        val bubbleSize = intPreferencesKey("bubble_size")
+        val showBadge = booleanPreferencesKey("show_badge")
+        val autoplayVideo = booleanPreferencesKey("autoplay_video")
+        val ignoreOngoing = booleanPreferencesKey("ignore_ongoing")
+        val removeWhenCleared = booleanPreferencesKey("remove_when_cleared")
+        val groupByConversation = booleanPreferencesKey("group_by_conversation")
+        val recordHistory = booleanPreferencesKey("record_history")
+        val historyForAllApps = booleanPreferencesKey("history_all_apps")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { read(it) }
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        context.dataStore.edit { prefs -> write(prefs, transform(read(prefs))) }
+    }
+
+    private fun read(p: Preferences): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            serviceEnabled = p[K.serviceEnabled] ?: d.serviceEnabled,
+            allAppsByDefault = p[K.allAppsByDefault] ?: d.allAppsByDefault,
+            appExceptions = p[K.appExceptions] ?: d.appExceptions,
+            themeMode = p[K.themeMode]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: d.themeMode,
+            dynamicColor = p[K.dynamicColor] ?: d.dynamicColor,
+            accent = p[K.accent] ?: d.accent,
+            popupStyle = p[K.popupStyle]?.let { runCatching { PopupStyle.valueOf(it) }.getOrNull() } ?: d.popupStyle,
+            glassOpacity = p[K.glassOpacity] ?: d.glassOpacity,
+            blurRadius = p[K.blurRadius] ?: d.blurRadius,
+            cornerRadius = p[K.cornerRadius] ?: d.cornerRadius,
+            bubbleSizeDp = p[K.bubbleSize] ?: d.bubbleSizeDp,
+            showBadge = p[K.showBadge] ?: d.showBadge,
+            autoplayVideo = p[K.autoplayVideo] ?: d.autoplayVideo,
+            ignoreOngoing = p[K.ignoreOngoing] ?: d.ignoreOngoing,
+            removeBubbleWhenCleared = p[K.removeWhenCleared] ?: d.removeBubbleWhenCleared,
+            groupByConversation = p[K.groupByConversation] ?: d.groupByConversation,
+            recordHistory = p[K.recordHistory] ?: d.recordHistory,
+            historyForAllApps = p[K.historyForAllApps] ?: d.historyForAllApps,
+        )
+    }
+
+    private fun write(p: MutablePreferences, s: AppSettings) {
+        p[K.serviceEnabled] = s.serviceEnabled
+        p[K.allAppsByDefault] = s.allAppsByDefault
+        p[K.appExceptions] = s.appExceptions
+        p[K.themeMode] = s.themeMode.name
+        p[K.dynamicColor] = s.dynamicColor
+        p[K.accent] = s.accent
+        p[K.popupStyle] = s.popupStyle.name
+        p[K.glassOpacity] = s.glassOpacity
+        p[K.blurRadius] = s.blurRadius
+        p[K.cornerRadius] = s.cornerRadius
+        p[K.bubbleSize] = s.bubbleSizeDp
+        p[K.showBadge] = s.showBadge
+        p[K.autoplayVideo] = s.autoplayVideo
+        p[K.ignoreOngoing] = s.ignoreOngoing
+        p[K.removeWhenCleared] = s.removeBubbleWhenCleared
+        p[K.groupByConversation] = s.groupByConversation
+        p[K.recordHistory] = s.recordHistory
+        p[K.historyForAllApps] = s.historyForAllApps
+    }
+}
