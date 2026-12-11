@@ -57,7 +57,12 @@ fun isDark(settings: AppSettings): Boolean = when {
 }
 
 @Composable
-fun ChatHeadsTheme(settings: AppSettings, forNotification: Boolean = false, content: @Composable () -> Unit) {
+fun ChatHeadsTheme(
+    settings: AppSettings,
+    forNotification: Boolean = false,
+    blurBehind: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val dark = isDark(settings)
     val context = LocalContext.current
     val accent = Color(settings.accent)
@@ -95,7 +100,10 @@ fun ChatHeadsTheme(settings: AppSettings, forNotification: Boolean = false, cont
     } else baseScheme
     val glass = GlassSpec(
         style = settings.popupStyle,
-        opacity = settings.glassOpacity,
+        opacity = if (forNotification && settings.readablePopups) {
+            // Without a real blur behind it, see-through glass over busy screens is unreadable.
+            settings.glassOpacity.coerceAtLeast(if (blurBehind) 0.62f else 0.9f)
+        } else settings.glassOpacity,
         cornerRadius = settings.cornerRadius.dp,
         dark = dark,
         accent = scheme.primary,

@@ -44,6 +44,8 @@ data class AppSettings(
     val historyForAllApps: Boolean = true,
     /** Text colour inside chat head pop-ups; 0 = automatic (follows light/dark). */
     val textColor: Int = 0,
+    /** Keeps enough backing behind pop-up text to stay readable, whatever the transparency slider says. */
+    val readablePopups: Boolean = true,
 ) {
     fun isAppEnabled(pkg: String): Boolean = allAppsByDefault != (pkg in appExceptions)
 
@@ -110,6 +112,7 @@ class SettingsRepository(private val context: Context) {
         val recordHistory = booleanPreferencesKey("record_history")
         val historyForAllApps = booleanPreferencesKey("history_all_apps")
         val textColor = intPreferencesKey("text_color")
+        val readablePopups = booleanPreferencesKey("readable_popups")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { read(it) }
@@ -140,6 +143,7 @@ class SettingsRepository(private val context: Context) {
             recordHistory = p[K.recordHistory] ?: d.recordHistory,
             historyForAllApps = p[K.historyForAllApps] ?: d.historyForAllApps,
             textColor = p[K.textColor] ?: d.textColor,
+            readablePopups = p[K.readablePopups] ?: d.readablePopups,
         )
     }
 
@@ -163,5 +167,6 @@ class SettingsRepository(private val context: Context) {
         p[K.recordHistory] = s.recordHistory
         p[K.historyForAllApps] = s.historyForAllApps
         p[K.textColor] = s.textColor
+        p[K.readablePopups] = s.readablePopups
     }
 }
