@@ -42,6 +42,8 @@ data class AppSettings(
     val groupByConversation: Boolean = false,
     val recordHistory: Boolean = true,
     val historyForAllApps: Boolean = true,
+    /** Text colour inside chat head pop-ups; 0 = automatic (follows light/dark). */
+    val textColor: Int = 0,
 ) {
     fun isAppEnabled(pkg: String): Boolean = allAppsByDefault != (pkg in appExceptions)
 
@@ -50,7 +52,40 @@ data class AppSettings(
 
     fun allOn() = copy(allAppsByDefault = true, appExceptions = emptySet())
     fun allOff() = copy(allAppsByDefault = false, appExceptions = emptySet())
+
+    fun withPreset(p: ThemePreset) = copy(
+        themeMode = p.themeMode, popupStyle = p.style, accent = p.accent, dynamicColor = false,
+        glassOpacity = p.opacity, blurRadius = p.blur, cornerRadius = p.corner, textColor = p.textColor,
+    )
+
+    fun matches(p: ThemePreset) = !dynamicColor && themeMode == p.themeMode && popupStyle == p.style &&
+        accent == p.accent && glassOpacity == p.opacity && blurRadius == p.blur &&
+        cornerRadius == p.corner && textColor == p.textColor
 }
+
+data class ThemePreset(
+    val name: String,
+    val themeMode: ThemeMode,
+    val style: PopupStyle,
+    val accent: Int,
+    val opacity: Float,
+    val blur: Int,
+    val corner: Int,
+    val textColor: Int = 0,
+)
+
+val ThemePresets = listOf(
+    ThemePreset("Liquid Glass", ThemeMode.SYSTEM, PopupStyle.LIQUID_GLASS, 0xFF7C5CFF.toInt(), 0.42f, 36, 28),
+    ThemePreset("Crystal Clear", ThemeMode.SYSTEM, PopupStyle.LIQUID_GLASS, 0xFF9E9E9E.toInt(), 0.12f, 60, 28),
+    ThemePreset("Midnight", ThemeMode.DARK, PopupStyle.LIQUID_GLASS, 0xFF4F8BFF.toInt(), 0.30f, 48, 30, 0xFFE3ECFF.toInt()),
+    ThemePreset("Neon", ThemeMode.DARK, PopupStyle.AMOLED, 0xFFE040FB.toInt(), 1f, 0, 22, 0xFF5CFFF0.toInt()),
+    ThemePreset("Sunset", ThemeMode.SYSTEM, PopupStyle.LIQUID_GLASS, 0xFFFF7A45.toInt(), 0.38f, 36, 32),
+    ThemePreset("Ocean", ThemeMode.LIGHT, PopupStyle.FROSTED, 0xFF00B8D9.toInt(), 0.5f, 40, 26, 0xFF06344A.toInt()),
+    ThemePreset("Mint", ThemeMode.LIGHT, PopupStyle.FROSTED, 0xFF00C48C.toInt(), 0.55f, 30, 24, 0xFF0B3D2E.toInt()),
+    ThemePreset("Rose", ThemeMode.LIGHT, PopupStyle.LIQUID_GLASS, 0xFFFF4D6D.toInt(), 0.45f, 36, 34, 0xFF4A1020.toInt()),
+    ThemePreset("Gold", ThemeMode.DARK, PopupStyle.FROSTED, 0xFFFFB020.toInt(), 0.35f, 40, 26, 0xFFFFE8B0.toInt()),
+    ThemePreset("Paper", ThemeMode.LIGHT, PopupStyle.SOLID, 0xFF9E9E9E.toInt(), 1f, 0, 14, 0xFF222222.toInt()),
+)
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -74,6 +109,7 @@ class SettingsRepository(private val context: Context) {
         val groupByConversation = booleanPreferencesKey("group_by_conversation")
         val recordHistory = booleanPreferencesKey("record_history")
         val historyForAllApps = booleanPreferencesKey("history_all_apps")
+        val textColor = intPreferencesKey("text_color")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { read(it) }
@@ -103,6 +139,7 @@ class SettingsRepository(private val context: Context) {
             groupByConversation = p[K.groupByConversation] ?: d.groupByConversation,
             recordHistory = p[K.recordHistory] ?: d.recordHistory,
             historyForAllApps = p[K.historyForAllApps] ?: d.historyForAllApps,
+            textColor = p[K.textColor] ?: d.textColor,
         )
     }
 
@@ -125,5 +162,6 @@ class SettingsRepository(private val context: Context) {
         p[K.groupByConversation] = s.groupByConversation
         p[K.recordHistory] = s.recordHistory
         p[K.historyForAllApps] = s.historyForAllApps
+        p[K.textColor] = s.textColor
     }
 }
