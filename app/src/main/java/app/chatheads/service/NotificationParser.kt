@@ -26,25 +26,27 @@ class NotificationParser(private val context: Context, private val media: MediaF
             Notification.EXTRA_SUB_TEXT, Notification.EXTRA_CONVERSATION_TITLE,
         ).joinToString("|") { e.getCharSequence(it)?.toString().orEmpty() }
         @Suppress("DEPRECATION")
-        val msgCount = e.getParcelableArray(Notification.EXTRA_MESSAGES)?.size ?: 0
-        val lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()
-        return (parts + lines).hashCode() * 31 + msgCount
+        val msgs = runCatching { e.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
+        // Last message's text + time, so apps that cap the message list still count as changed.
+        val last = (msgs?.lastOrNull() as? Bundle)?.let { "${it.getCharSequence("text")}@${it.getLong("time")}" }.orEmpty()
+        val lines = runCatching { e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n") }.getOrNull().orEmpty()
+        return (parts + lines + last).hashCode() * 31 + (msgs?.size ?: 0)
     }
 
     fun parse(sbn: StatusBarNotification): NotificationRecord {
         val n = sbn.notification
         val e = n.extras
-        fun cs(key: String) = e.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }
+        fun cs(key: String) = runCatching { e.getCharSequence(key)?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
 
         val mediaItems = mutableListOf<MediaItem>()
 
         // Big picture (BigPictureStyle). Bitmap on older Android, Icon on 12+.
-        extractPicture(e)?.let { bmp -> media.saveBitmap(bmp, png = false)?.let { mediaItems += MediaItem(it, "image/jpeg") } }
+        runCatching { extractPicture(e) }.getOrNull()?.let { bmp -> media.saveBitmap(bmp, png = false)?.let { mediaItems += MediaItem(it, "image/jpeg") } }
 
         // Messaging style: per-message text and attached images / GIFs / videos.
-        val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
+        val style: NotificationCompat.MessagingStyle? = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
         val userName = style?.user?.name?.toString()
-        val messages = style?.messages?.takeLast(30)?.map { m ->
+        val messages = runCatching { style?.messages?.takeLast(30)?.map { m ->
             val path = m.dataUri?.let { media.copyUri(it, m.dataMimeType) }
             val sender = m.person?.name?.toString()
             MessageItem(
@@ -55,7 +57,7 @@ class NotificationParser(private val context: Context, private val media: MediaF
                 mime = if (path != null) m.dataMimeType else null,
                 isSelf = m.person == null || (sender != null && sender == userName),
             )
-        }.orEmpty()
+        } }.getOrNull().orEmpty()
 
         val iconPath = runCatching {
             val icon: Icon? = n.getLargeIcon()
@@ -64,15 +66,16 @@ class NotificationParser(private val context: Context, private val media: MediaF
             bmp?.let { media.saveBitmap(it, png = true) }
         }.getOrNull()
 
-        val lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.joinToString("\n") { it.toString() }?.takeIf { it.isNotBlank() }
+        val lines = runCatching {
+            e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n") { it.toString() }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
 
         return NotificationRecord(
             sbnKey = sbn.key,
             packageName = sbn.packageName,
             appLabel = InstalledApps.label(context, sbn.packageName),
             title = cs(Notification.EXTRA_TITLE),
-            text = cs(Notification.EXTRA_TEXT),
+            text = cs(Notification.EXTRA_TEXT) ?: n.tickerText?.toString()?.takeIf { it.isNotBlank() },
             bigText = cs(Notification.EXTRA_BIG_TEXT),
             subText = cs(Notification.EXTRA_SUB_TEXT),
             conversationTitle = cs(Notification.EXTRA_CONVERSATION_TITLE) ?: style?.conversationTitle?.toString(),

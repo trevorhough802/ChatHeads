@@ -297,7 +297,7 @@ class OverlayController(private val service: NotificationCaptureService) {
 
         val owner = OverlayLifecycleOwner()
         val compose = ComposeView(ctx).apply {
-            setContent { ChatHeadsTheme(settings, forNotification = true) { PopupScreen(this@OverlayController) } }
+            setContent { ChatHeadsTheme(settings, forNotification = true, blurBehind = blurActive) { PopupScreen(this@OverlayController) } }
         }
         val root = object : FrameLayout(ctx) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {

@@ -126,6 +126,12 @@ fun CustomizeScreen(settings: AppSettings, update: UpdateSettings) {
                         else "Your Android version can't blur behind windows, so a tinted backdrop is used instead.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     )
+                    Spacer(Modifier.height(4.dp))
+                    SwitchRow(
+                        "Keep pop-ups readable",
+                        "Adds just enough backing behind the text, so it stays readable on any screen. Turn off for maximum see-through.",
+                        settings.readablePopups,
+                    ) { on -> update { it.copy(readablePopups = on) } }
                     Spacer(Modifier.height(8.dp))
                     LabeledSlider("Corner roundness", "${settings.cornerRadius}dp",
                         value = settings.cornerRadius.toFloat(), range = 0f..44f) { v -> update { it.copy(cornerRadius = v.toInt()) } }
