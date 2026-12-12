@@ -2,27 +2,46 @@ package app.chatheads.ui.screens
 
 import android.Manifest
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,28 +51,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.chatheads.ChatHeadsApp
 import app.chatheads.data.AppSettings
+import app.chatheads.data.InstalledApps
+import app.chatheads.service.NotificationCaptureService
+import app.chatheads.ui.TabBarClearance
 import app.chatheads.ui.UpdateSettings
+import app.chatheads.ui.components.GroupRow
+import app.chatheads.ui.components.GroupedSection
+import app.chatheads.ui.components.LargeTitle
+import app.chatheads.ui.components.RowDivider
+import app.chatheads.ui.components.Tint
+import app.chatheads.ui.components.ToggleRow
 import app.chatheads.ui.theme.GlassSurface
+import app.chatheads.util.EventLog
 import app.chatheads.util.Permissions
 import app.chatheads.util.TestNotifier
-import app.chatheads.util.EventLog
-import app.chatheads.service.NotificationCaptureService
-import androidx.compose.material3.AlertDialog
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.heightIn
-import android.text.format.DateFormat
 import java.util.Date
 
 @Composable
-fun HomeScreen(settings: AppSettings, update: UpdateSettings) {
+fun HomeScreen(app: ChatHeadsApp, settings: AppSettings, update: UpdateSettings) {
     val context = LocalContext.current
     var access by remember { mutableStateOf(Permissions.hasNotificationAccess(context)) }
     var overlay by remember { mutableStateOf(Permissions.hasOverlay(context)) }
@@ -70,139 +95,131 @@ fun HomeScreen(settings: AppSettings, update: UpdateSettings) {
         if (access && !NotificationCaptureService.connected) NotificationCaptureService.rebind(context)
         connected = NotificationCaptureService.connected
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        canPost = granted
-    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canPost = it }
     val ready = access && overlay
+    val remaining = listOf(access, overlay).count { !it }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-    ) {
-        ScreenTitle("ChatHeads", if (ready) "You're all set. Notifications will pop up as chat heads." else "Two permissions and you're ready.")
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassSurface(Modifier.fillMaxWidth()) {
-                SwitchRow(
-                    title = "Chat heads",
-                    subtitle = if (settings.serviceEnabled) "On — bubbles appear for the apps you picked" else "Off — notifications are only saved to history",
-                    checked = settings.serviceEnabled,
-                    onChange = { on -> update { it.copy(serviceEnabled = on) } },
-                )
-            }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        LargeTitle("ChatHeads")
 
-            SectionLabel("Setup")
-            PermissionCard(
-                title = "Notification access",
-                body = "Lets ChatHeads read incoming notifications so it can show them as bubbles and keep your history.",
-                granted = access,
-                onGrant = { context.startActivity(Permissions.notificationAccessIntent(context)) },
-                restrictedHint = !access && Build.VERSION.SDK_INT >= 33,
-            )
-            PermissionCard(
-                title = "Display over other apps",
-                body = "Needed to draw the floating chat heads and the pop-up on top of whatever you're doing.",
-                granted = overlay,
-                onGrant = { context.startActivity(Permissions.overlayIntent(context)) },
-            )
-            if (Build.VERSION.SDK_INT >= 33) {
-                PermissionCard(
-                    title = "Notifications (optional)",
-                    body = "Only used for the test buttons below.",
-                    granted = canPost,
-                    onGrant = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                )
-            }
-
-            SectionLabel("Reliability")
-            PermissionCard(
-                title = "Run without battery limits",
-                body = "Stops Android from putting ChatHeads to sleep, which is the most common reason notifications get missed. " +
-                    "In the list, pick \"All apps\", find ChatHeads and choose \"Don't optimise\" / \"Unrestricted\".",
-                granted = battery,
-                onGrant = { runCatching { context.startActivity(Permissions.batteryIntent()) } },
-            )
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Diagnostics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (!access) "Notification access is off." else if (connected) "Listener is connected and receiving notifications."
-                        else "Listener isn't connected right now. Tap Reconnect, or turn notification access off and on again.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (access && connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                    )
-                    Text(
-                        "Missing a notification? Open the activity log to see whether it arrived and why it was skipped.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { showLog = true }) { Text("Activity log") }
-                        OutlinedButton(onClick = {
-                            NotificationCaptureService.rebind(context)
-                            connected = NotificationCaptureService.connected
-                        }) { Text("Reconnect") }
+        // Hero status card
+        GlassSurface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(28.dp)) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val heroColor = if (ready && settings.serviceEnabled) Good else if (ready) Tint.Gray else Tint.Orange
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(heroColor.copy(alpha = 0.85f), heroColor))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnimatedContent(ready, label = "hero") { ok ->
+                            Icon(if (ok) Icons.Filled.Check else Icons.Filled.PriorityHigh, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
                     }
-                }
-            }
-
-            SectionLabel("Try it")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Send yourself a sample notification. A chat head will pop up; tap it to see the rich preview.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { TestNotifier.sendChat(context) }, enabled = canPost) { Text("Chat + photo") }
-                        FilledTonalButton(onClick = { TestNotifier.sendPicture(context) }, enabled = canPost) { Text("Picture") }
-                    }
-                    OutlinedButton(onClick = { TestNotifier.sendText(context) }, enabled = canPost) { Text("Text with emoji") }
-                    if (!ready) {
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "Grant both permissions above first.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                            when {
+                                !ready -> "Finish setup"
+                                settings.serviceEnabled -> "Chat heads are on"
+                                else -> "Chat heads are paused"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            when {
+                                !ready -> "$remaining permission${if (remaining == 1) "" else "s"} left. It takes a few seconds."
+                                settings.serviceEnabled -> "New notifications will float in as bubbles."
+                                else -> "Notifications are still saved to History."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         )
                     }
                 }
             }
+            }
+        GroupedSection {
+            ToggleRow("Chat heads", checked = settings.serviceEnabled, icon = Icons.Filled.ChatBubble, iconColor = Tint.Blue) { on ->
+                update { it.copy(serviceEnabled = on) }
+            }
         }
+
+        GroupedSection(
+            "Permissions",
+            footer = if (!access && Build.VERSION.SDK_INT >= 33)
+                "Notification access greyed out or \"Restricted\"? Open Settings → Apps → ChatHeads → ⋮ → Allow restricted settings, then try again."
+            else null,
+        ) {
+            PermissionRow("Notification access", "Read incoming notifications", Icons.Filled.Notifications, Tint.Red, access) {
+                context.startActivity(Permissions.notificationAccessIntent(context))
+            }
+            RowDivider()
+            PermissionRow("Display over other apps", "Draw bubbles and the pop-up", Icons.Filled.Layers, Tint.Blue, overlay) {
+                context.startActivity(Permissions.overlayIntent(context))
+            }
+            RowDivider()
+            PermissionRow("No battery limits", "Keeps notifications from being missed", Icons.Filled.BatteryChargingFull, Tint.Green, battery) {
+                runCatching { context.startActivity(Permissions.batteryIntent()) }
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                RowDivider()
+                PermissionRow("Notifications", "Only for the test buttons", Icons.Filled.NotificationsActive, Tint.Orange, canPost) {
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (!access && Build.VERSION.SDK_INT >= 33) {
+                RowDivider()
+                GroupRow("Open App info", icon = Icons.Filled.Bolt, iconColor = Tint.Gray, onClick = {
+                    context.startActivity(Permissions.appDetailsIntent(context))
+                })
+            }
+        }
+
+        GroupedSection("Try it", footer = if (!canPost) "Allow notifications above to use the test buttons." else "Sends a sample notification. Tap the bubble that appears.") {
+            GroupRow("Chat with a photo", icon = Icons.Filled.ChatBubble, iconColor = Tint.Indigo, onClick = if (canPost) ({ TestNotifier.sendChat(context) }) else null)
+            RowDivider()
+            GroupRow("Big picture", icon = Icons.Filled.Image, iconColor = Tint.Pink, onClick = if (canPost) ({ TestNotifier.sendPicture(context) }) else null)
+            RowDivider()
+            GroupRow("Text with emoji", icon = Icons.Filled.EmojiEmotions, iconColor = Tint.Yellow, onClick = if (canPost) ({ TestNotifier.sendText(context) }) else null)
+        }
+
+        GroupedSection("Diagnostics", footer = "Missing a notification? The activity log shows whether it arrived and why it was skipped.") {
+            GroupRow(
+                "Listener", icon = Icons.Filled.Sensors, iconColor = Tint.Teal, showChevron = false,
+                trailing = {
+                    StatusLabel(
+                        if (!access) "No access" else if (connected) "Connected" else "Disconnected",
+                        if (access && connected) Good else Tint.Red,
+                    )
+                },
+            )
+            RowDivider()
+            GroupRow("Activity log", icon = Icons.AutoMirrored.Filled.ListAlt, iconColor = Tint.Purple, onClick = { showLog = true })
+            RowDivider()
+            GroupRow("Reconnect listener", icon = Icons.Filled.Refresh, iconColor = Tint.Gray, onClick = {
+                NotificationCaptureService.rebind(context)
+                connected = NotificationCaptureService.connected
+            })
+        }
+        Spacer(Modifier.height(TabBarClearance))
     }
     if (showLog) ActivityLogDialog { showLog = false }
 }
 
 @Composable
-private fun PermissionCard(
+private fun PermissionRow(
     title: String,
-    body: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
     granted: Boolean,
     onGrant: () -> Unit,
-    restrictedHint: Boolean = false,
 ) {
-    GlassSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (granted) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
-                    contentDescription = null,
-                    tint = if (granted) Color(0xFF22C55E) else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (!granted) Button(onClick = onGrant) { Text("Grant") } else Text("Granted", color = Color(0xFF22C55E))
-            }
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
-            if (restrictedHint) {
-                val context = LocalContext.current
-                Text(
-                    "Greyed out or says \"Restricted setting\"? Android blocks this for apps installed from a file. " +
-                        "Open App info, tap the ⋮ menu in the top corner, choose \"Allow restricted settings\", then come back and tap Grant again.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                )
-                TextButton(onClick = { context.startActivity(Permissions.appDetailsIntent(context)) }) { Text("Open App info") }
-            }
-        }
-    }
+    GroupRow(
+        title, subtitle, icon, color, onClick = if (granted) null else onGrant, showChevron = false,
+        trailing = { if (granted) StatusLabel("On", Good) else PillButton("Allow", onClick = onGrant) },
+    )
 }
 
 @Composable
@@ -212,16 +229,17 @@ private fun ActivityLogDialog(onDismiss: () -> Unit) {
     val timeFormat = remember { DateFormat.getTimeFormat(context) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Recent activity") },
         text = {
             if (events.isEmpty()) {
                 Text("Nothing logged yet. New notifications will appear here.")
             } else {
-                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(events) { e ->
                         Column {
                             Text(
-                                "${timeFormat.format(Date(e.time))} · ${app.chatheads.data.InstalledApps.label(context, e.pkg)}",
+                                "${timeFormat.format(Date(e.time))} · ${InstalledApps.label(context, e.pkg)}",
                                 style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
                             )
                             Text(e.message, style = MaterialTheme.typography.bodySmall)
@@ -230,7 +248,7 @@ private fun ActivityLogDialog(onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
         dismissButton = { TextButton(onClick = { EventLog.clear(context); events = emptyList() }) { Text("Clear") } },
     )
 }

@@ -46,6 +46,11 @@ data class AppSettings(
     val textColor: Int = 0,
     /** Keeps enough backing behind pop-up text to stay readable, whatever the transparency slider says. */
     val readablePopups: Boolean = true,
+    val speakNotifications: Boolean = false,
+    val speakAppName: Boolean = true,
+    val speakOnlyWhenRinging: Boolean = true,
+    val speechRate: Float = 1f,
+    val showHistoryInPopup: Boolean = true,
 ) {
     fun isAppEnabled(pkg: String): Boolean = allAppsByDefault != (pkg in appExceptions)
 
@@ -113,6 +118,11 @@ class SettingsRepository(private val context: Context) {
         val historyForAllApps = booleanPreferencesKey("history_all_apps")
         val textColor = intPreferencesKey("text_color")
         val readablePopups = booleanPreferencesKey("readable_popups")
+        val speak = booleanPreferencesKey("speak")
+        val speakAppName = booleanPreferencesKey("speak_app_name")
+        val speakOnlyWhenRinging = booleanPreferencesKey("speak_only_ringing")
+        val speechRate = floatPreferencesKey("speech_rate")
+        val showHistoryInPopup = booleanPreferencesKey("popup_history")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { read(it) }
@@ -144,6 +154,11 @@ class SettingsRepository(private val context: Context) {
             historyForAllApps = p[K.historyForAllApps] ?: d.historyForAllApps,
             textColor = p[K.textColor] ?: d.textColor,
             readablePopups = p[K.readablePopups] ?: d.readablePopups,
+            speakNotifications = p[K.speak] ?: d.speakNotifications,
+            speakAppName = p[K.speakAppName] ?: d.speakAppName,
+            speakOnlyWhenRinging = p[K.speakOnlyWhenRinging] ?: d.speakOnlyWhenRinging,
+            speechRate = p[K.speechRate] ?: d.speechRate,
+            showHistoryInPopup = p[K.showHistoryInPopup] ?: d.showHistoryInPopup,
         )
     }
 
@@ -168,5 +183,10 @@ class SettingsRepository(private val context: Context) {
         p[K.historyForAllApps] = s.historyForAllApps
         p[K.textColor] = s.textColor
         p[K.readablePopups] = s.readablePopups
+        p[K.speak] = s.speakNotifications
+        p[K.speakAppName] = s.speakAppName
+        p[K.speakOnlyWhenRinging] = s.speakOnlyWhenRinging
+        p[K.speechRate] = s.speechRate
+        p[K.showHistoryInPopup] = s.showHistoryInPopup
     }
 }

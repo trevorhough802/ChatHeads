@@ -15,6 +15,7 @@ class ChatHeadsApp : Application(), ImageLoaderFactory {
     val settingsRepo by lazy { SettingsRepository(this) }
     val db by lazy { AppDatabase.get(this) }
     val media by lazy { MediaFiles(this) }
+    val speaker by lazy { app.chatheads.util.Speaker(this) }
 
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
@@ -24,6 +25,7 @@ class ChatHeadsApp : Application(), ImageLoaderFactory {
                 // Video thumbnails
                 add(VideoFrameDecoder.Factory())
             }
-            .crossfade(true)
+            .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+            .crossfade(180)
             .build()
 }

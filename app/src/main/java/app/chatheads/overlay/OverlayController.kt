@@ -342,6 +342,7 @@ class OverlayController(private val service: NotificationCaptureService) {
 
     fun closePopup() {
         val root = popupRoot ?: return
+        app.speaker.stop()
         popupRoot = null
         popupOwner?.stop()
         popupOwner = null
@@ -388,6 +389,23 @@ class OverlayController(private val service: NotificationCaptureService) {
         group.view.count = group.items.size
         if (group.items.isEmpty()) removeGroup(group)
     }
+
+    private val app get() = service.application as app.chatheads.ChatHeadsApp
+
+    fun speak(record: NotificationRecord) = app.speaker.speak(record, settings)
+
+    fun stopSpeaking() = app.speaker.stop()
+
+    /** Loads one page of this chat head's saved history, older than [before]. */
+    suspend fun loadOlder(group: BubbleGroup, before: Long, limit: Int): List<NotificationRecord> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app.db.dao().olderForApp(
+                pkg = group.packageName,
+                sbnKey = if (settings.groupByConversation) group.key else null,
+                before = before,
+                limit = limit,
+            )
+        }
 
     fun destroy() {
         clearAll()

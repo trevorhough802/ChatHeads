@@ -17,17 +17,18 @@ import kotlin.math.max
 @SuppressLint("ViewConstructor")
 class BubbleView(context: Context) : View(context) {
     var sizePx: Int = context.dp(60).toInt()
-        set(v) { field = v; requestLayout(); invalidate() }
+        set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
     var avatar: Bitmap? = null
         set(v) { field = v; invalidate() }
     var appIcon: Bitmap? = null
         set(v) { field = v; invalidate() }
+    // Only redraw when something actually changed (the shadow layer is software-rendered).
     var count: Int = 0
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
     var showBadge: Boolean = true
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
     var accent: Int = 0xFF7C5CFF.toInt()
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     private val pad = context.dp(10)
     private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

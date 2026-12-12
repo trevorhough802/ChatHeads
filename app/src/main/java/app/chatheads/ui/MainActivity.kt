@@ -12,12 +12,19 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import app.chatheads.ui.components.FloatingTabBar
+import app.chatheads.ui.components.TabItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,8 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chatheads.ChatHeadsApp
 import app.chatheads.data.AppSettings
@@ -55,14 +60,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Tab(val label: String, val icon: ImageVector)
-
 private val tabs = listOf(
-    Tab("Home", Icons.Filled.Home),
-    Tab("Apps", Icons.Filled.Apps),
-    Tab("History", Icons.Filled.History),
-    Tab("Style", Icons.Filled.Palette),
+    TabItem("Home", Icons.Filled.Home),
+    TabItem("Apps", Icons.Filled.Apps),
+    TabItem("History", Icons.Filled.History),
+    TabItem("Style", Icons.Filled.Palette),
 )
+
+/** Space screens leave at the bottom so content can scroll out from under the floating tab bar. */
+val TabBarClearance = 112.dp
 
 @Composable
 private fun MainScreen(app: ChatHeadsApp, settings: AppSettings) {
@@ -71,29 +77,26 @@ private fun MainScreen(app: ChatHeadsApp, settings: AppSettings) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         AppBackdrop(Modifier.fillMaxSize())
-        Scaffold(
-            containerColor = Color.Transparent,
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
-                    tabs.forEachIndexed { i, t ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(t.label) },
-                        )
-                    }
-                }
-            },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                when (tab) {
-                    0 -> HomeScreen(settings, update)
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 40 }) togetherWith fadeOut(tween(120))
+                },
+                label = "tabs",
+            ) { t ->
+                when (t) {
+                    0 -> HomeScreen(app, settings, update)
                     1 -> AppsScreen(settings, update)
                     2 -> HistoryScreen(app, settings)
-                    else -> CustomizeScreen(settings, update)
+                    else -> CustomizeScreen(app, settings, update)
                 }
             }
         }
+        FloatingTabBar(
+            tabs, tab,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp).fillMaxWidth(),
+        ) { tab = it }
     }
 }

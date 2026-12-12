@@ -105,7 +105,10 @@ class NotificationCaptureService : NotificationListenerService() {
             val id = withContext(Dispatchers.IO) { app.db.dao().insert(parsed) }
             parsed = parsed.copy(id = id)
         }
-        if (bubble) overlay?.onPosted(sbn, parsed)
+        if (bubble) {
+            overlay?.onPosted(sbn, parsed)
+            if (app.speaker.shouldAutoSpeak(s)) app.speaker.speak(parsed, s)
+        }
         EventLog.add(
             this, sbn.packageName,
             when {

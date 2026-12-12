@@ -38,6 +38,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.chatheads.data.AppSettings
+import app.chatheads.ChatHeadsApp
+import app.chatheads.ui.TabBarClearance
+import app.chatheads.ui.components.GroupRow
+import app.chatheads.ui.components.GroupedSection
+import app.chatheads.ui.components.LargeTitle
+import app.chatheads.ui.components.RowDivider
+import app.chatheads.ui.components.SegmentedControl
+import app.chatheads.ui.components.Tint
+import app.chatheads.ui.components.ToggleRow
+import app.chatheads.ui.components.pressScale
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AllInbox
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Wallpaper
 import app.chatheads.data.PopupStyle
 import app.chatheads.data.ThemeMode
 import app.chatheads.ui.UpdateSettings
@@ -50,127 +75,148 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 
+private val StyleShortLabels = mapOf(
+    PopupStyle.LIQUID_GLASS to "Glass",
+    PopupStyle.FROSTED to "Frosted",
+    PopupStyle.SOLID to "Solid",
+    PopupStyle.AMOLED to "AMOLED",
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CustomizeScreen(settings: AppSettings, update: UpdateSettings) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        ScreenTitle("Style", "Make the chat heads and pop-ups your own.")
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun CustomizeScreen(app: ChatHeadsApp, settings: AppSettings, update: UpdateSettings) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        LargeTitle("Style", "Make chat heads and pop-ups your own.")
+        Box(Modifier.padding(horizontal = 16.dp)) {
             ChatHeadsTheme(settings, forNotification = true) { PreviewCard() }
+        }
 
-            SectionLabel("Preset themes")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ThemePresets) { preset ->
-                    ChatHeadsTheme(settings.withPreset(preset), forNotification = true) {
-                        PresetCard(preset.name, selected = settings.matches(preset)) { update { it.withPreset(preset) } }
-                    }
-                }
-            }
-
-            SectionLabel("Appearance")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Theme", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { m ->
-                            FilterChip(selected = settings.themeMode == m, onClick = { update { it.copy(themeMode = m) } }, label = { Text(m.label) })
-                        }
-                    }
-                    Text("Pop-up style", fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PopupStyle.entries.forEach { st ->
-                            FilterChip(selected = settings.popupStyle == st, onClick = { update { it.copy(popupStyle = st) } }, label = { Text(st.label) })
-                        }
-                    }
-                    Text(
-                        settings.popupStyle.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    )
-                    Text("Accent colour", fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AccentPresets.forEach { c ->
-                            val selected = settings.accent == c && !settings.dynamicColor
-                            Box(
-                                Modifier.size(36.dp).clip(CircleShape).background(Color(c))
-                                    .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.5f), CircleShape)
-                                    .clickable { update { it.copy(accent = c, dynamicColor = false) } },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                    Text("Pop-up text colour", fontWeight = FontWeight.SemiBold)
-                    TextColorPicker(settings.textColor) { c -> update { it.copy(textColor = c) } }
-                }
-            }
-            if (Build.VERSION.SDK_INT >= 31) {
-                GlassSurface(Modifier.fillMaxWidth()) {
-                    SwitchRow(
-                        "Match wallpaper colours", "Use Material You colours from your wallpaper instead of the accent",
-                        settings.dynamicColor,
-                    ) { on -> update { it.copy(dynamicColor = on) } }
-                }
-            }
-
-            SectionLabel("Glass")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    LabeledSlider("Transparency", "${((1 - settings.glassOpacity) * 100).toInt()}%",
-                        value = 1 - settings.glassOpacity, range = 0.05f..0.95f) { v -> update { it.copy(glassOpacity = 1 - v) } }
-                    LabeledSlider("Background blur", if (settings.blurRadius == 0) "Off" else "${settings.blurRadius}",
-                        value = settings.blurRadius.toFloat(), range = 0f..80f) { v -> update { it.copy(blurRadius = v.toInt()) } }
-                    Text(
-                        if (Build.VERSION.SDK_INT >= 31) "Real blur behind the pop-up needs Android 12+ and may be off in battery saver."
-                        else "Your Android version can't blur behind windows, so a tinted backdrop is used instead.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    SwitchRow(
-                        "Keep pop-ups readable",
-                        "Adds just enough backing behind the text, so it stays readable on any screen. Turn off for maximum see-through.",
-                        settings.readablePopups,
-                    ) { on -> update { it.copy(readablePopups = on) } }
-                    Spacer(Modifier.height(8.dp))
-                    LabeledSlider("Corner roundness", "${settings.cornerRadius}dp",
-                        value = settings.cornerRadius.toFloat(), range = 0f..44f) { v -> update { it.copy(cornerRadius = v.toInt()) } }
-                }
-            }
-
-            SectionLabel("Chat heads")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column {
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                        LabeledSlider("Bubble size", "${settings.bubbleSizeDp}dp",
-                            value = settings.bubbleSizeDp.toFloat(), range = 40f..90f) { v -> update { it.copy(bubbleSizeDp = v.toInt()) } }
-                    }
-                    SwitchRow("Unread badge", "Show the count on each chat head", settings.showBadge) { on -> update { it.copy(showBadge = on) } }
-                    Divider()
-                    SwitchRow("One bubble per conversation", "Off = one bubble per app", settings.groupByConversation) { on -> update { it.copy(groupByConversation = on) } }
-                    Divider()
-                    SwitchRow("Remove bubble when notification is cleared", null, settings.removeBubbleWhenCleared) { on -> update { it.copy(removeBubbleWhenCleared = on) } }
-                    Divider()
-                    SwitchRow("Ignore ongoing notifications", "Music players, downloads, navigation…", settings.ignoreOngoing) { on -> update { it.copy(ignoreOngoing = on) } }
-                    Divider()
-                    SwitchRow("Autoplay videos", "Muted, in the pop-up", settings.autoplayVideo) { on -> update { it.copy(autoplayVideo = on) } }
-                }
-            }
-
-            SectionLabel("History")
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column {
-                    SwitchRow("Save notification history", "Unlimited — nothing is deleted unless you do it", settings.recordHistory) { on -> update { it.copy(recordHistory = on) } }
-                    Divider()
-                    SwitchRow("Include apps without chat heads", "Save everything, even apps you switched off", settings.historyForAllApps) { on -> update { it.copy(historyForAllApps = on) } }
+        SectionLabel("Themes")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(ThemePresets) { preset ->
+                ChatHeadsTheme(settings.withPreset(preset), forNotification = true) {
+                    PresetCard(preset.name, selected = settings.matches(preset)) { update { it.withPreset(preset) } }
                 }
             }
         }
+
+        GroupedSection("Appearance", footer = settings.popupStyle.description) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                SegmentedControl(ThemeMode.entries.map { it.label }, settings.themeMode.ordinal) { i ->
+                    update { it.copy(themeMode = ThemeMode.entries[i]) }
+                }
+                Text("Pop-up style", style = MaterialTheme.typography.bodyLarge)
+                SegmentedControl(PopupStyle.entries.map { StyleShortLabels.getValue(it) }, settings.popupStyle.ordinal) { i ->
+                    update { it.copy(popupStyle = PopupStyle.entries[i]) }
+                }
+            }
+        }
+
+        GroupedSection("Colour") {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Accent", style = MaterialTheme.typography.bodyLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AccentPresets.forEach { c ->
+                        val selected = settings.accent == c && !settings.dynamicColor
+                        Box(
+                            Modifier.size(34.dp).pressScale({ update { it.copy(accent = c, dynamicColor = false) } })
+                                .clip(CircleShape).background(Color(c))
+                                .border(if (selected) 3.dp else 0.dp, if (selected) scheme.onSurface.copy(alpha = 0.85f) else Color.Transparent, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Text("Pop-up text", style = MaterialTheme.typography.bodyLarge)
+                TextColorPicker(settings.textColor) { c -> update { it.copy(textColor = c) } }
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                RowDivider(inset = 14.dp)
+                ToggleRow("Match wallpaper colours", "Material You colours instead of the accent", settings.dynamicColor,
+                    icon = Icons.Filled.Wallpaper, iconColor = Tint.Teal) { on -> update { it.copy(dynamicColor = on) } }
+            }
+        }
+
+        GroupedSection(
+            "Glass",
+            footer = if (Build.VERSION.SDK_INT >= 31) "Real blur needs Android 12+ and may switch off in battery saver."
+            else "This Android version can't blur behind windows, so a tinted backdrop is used.",
+        ) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+                LabeledSlider("Transparency", "${((1 - settings.glassOpacity) * 100).toInt()}%",
+                    value = 1 - settings.glassOpacity, range = 0.05f..0.95f) { v -> update { it.copy(glassOpacity = 1 - v) } }
+                LabeledSlider("Background blur", if (settings.blurRadius == 0) "Off" else "${settings.blurRadius}",
+                    value = settings.blurRadius.toFloat(), range = 0f..80f) { v -> update { it.copy(blurRadius = v.toInt()) } }
+                LabeledSlider("Corner roundness", "${settings.cornerRadius}",
+                    value = settings.cornerRadius.toFloat(), range = 0f..44f) { v -> update { it.copy(cornerRadius = v.toInt()) } }
+            }
+            RowDivider(inset = 14.dp)
+            ToggleRow("Keep pop-ups readable", "Adds backing behind text on busy screens", settings.readablePopups,
+                icon = Icons.Filled.Visibility, iconColor = Tint.Blue) { on -> update { it.copy(readablePopups = on) } }
+        }
+
+        GroupedSection("Chat heads") {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+                LabeledSlider("Bubble size", "${settings.bubbleSizeDp}",
+                    value = settings.bubbleSizeDp.toFloat(), range = 40f..90f) { v -> update { it.copy(bubbleSizeDp = v.toInt()) } }
+            }
+            RowDivider(inset = 14.dp)
+            ToggleRow("Unread badge", checked = settings.showBadge, icon = Icons.Filled.Circle, iconColor = Tint.Red) { on -> update { it.copy(showBadge = on) } }
+            RowDivider()
+            ToggleRow("One bubble per conversation", "Off groups by app", settings.groupByConversation,
+                icon = Icons.Filled.Forum, iconColor = Tint.Indigo) { on -> update { it.copy(groupByConversation = on) } }
+            RowDivider()
+            ToggleRow("Hide when cleared", "Remove the bubble when its notification is dismissed", settings.removeBubbleWhenCleared,
+                icon = Icons.Filled.ClearAll, iconColor = Tint.Gray) { on -> update { it.copy(removeBubbleWhenCleared = on) } }
+            RowDivider()
+            ToggleRow("Ignore ongoing", "Music, downloads, navigation…", settings.ignoreOngoing,
+                icon = Icons.Filled.MusicNote, iconColor = Tint.Orange) { on -> update { it.copy(ignoreOngoing = on) } }
+        }
+
+        GroupedSection("Pop-up") {
+            ToggleRow("Show history", "Scroll down in a pop-up to see everything that app sent before", settings.showHistoryInPopup,
+                icon = Icons.Filled.History, iconColor = Tint.Purple) { on -> update { it.copy(showHistoryInPopup = on) } }
+            RowDivider()
+            ToggleRow("Autoplay videos", "Muted", settings.autoplayVideo,
+                icon = Icons.Filled.PlayCircle, iconColor = Tint.Pink) { on -> update { it.copy(autoplayVideo = on) } }
+        }
+
+        GroupedSection("Read aloud", footer = "Every pop-up also has a speaker button to read a notification on demand.") {
+            ToggleRow("Read new notifications aloud", null, settings.speakNotifications,
+                icon = Icons.AutoMirrored.Filled.VolumeUp, iconColor = Tint.Pink) { on -> update { it.copy(speakNotifications = on) } }
+            RowDivider()
+            ToggleRow("Say the app name", null, settings.speakAppName,
+                icon = Icons.Filled.Apps, iconColor = Tint.Blue) { on -> update { it.copy(speakAppName = on) } }
+            RowDivider()
+            ToggleRow("Only when ringer is on", "Stays quiet on silent and vibrate", settings.speakOnlyWhenRinging,
+                icon = Icons.Filled.NotificationsOff, iconColor = Tint.Gray) { on -> update { it.copy(speakOnlyWhenRinging = on) } }
+            RowDivider(inset = 14.dp)
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+                LabeledSlider("Speaking speed", "${"%.1f".format(settings.speechRate)}×",
+                    value = settings.speechRate, range = 0.5f..2f) { v -> update { it.copy(speechRate = (v * 10).toInt() / 10f) } }
+            }
+            RowDivider(inset = 14.dp)
+            GroupRow("Test voice", icon = Icons.Filled.RecordVoiceOver, iconColor = Tint.Green, onClick = {
+                app.speaker.speak(if (settings.speakAppName) "ChatHeads. Alex: Check out this view!" else "Alex: Check out this view!", settings.speechRate)
+            })
+        }
+
+        GroupedSection("History") {
+            ToggleRow("Save notification history", "Unlimited, nothing is deleted unless you do it", settings.recordHistory,
+                icon = Icons.Filled.Archive, iconColor = Tint.Indigo) { on -> update { it.copy(recordHistory = on) } }
+            RowDivider()
+            ToggleRow("Include apps without chat heads", null, settings.historyForAllApps,
+                icon = Icons.Filled.AllInbox, iconColor = Tint.Teal) { on -> update { it.copy(historyForAllApps = on) } }
+        }
+        Spacer(Modifier.height(TabBarClearance))
     }
 }
-
-@Composable
-private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
 @Composable
 private fun LabeledSlider(
