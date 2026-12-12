@@ -34,6 +34,15 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshotFlow
+import app.chatheads.data.NotificationRecord
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.HorizontalDivider
@@ -160,13 +169,57 @@ private fun GroupPanel(controller: OverlayController, group: BubbleGroup, autopl
         }
         HorizontalDivider(color = scheme.onSurface.copy(alpha = 0.08f))
 
+        // Saved history for this chat head, loaded a page at a time as you scroll (unlimited, stays fast).
+        val showHistory = controller.settings.showHistoryInPopup
+        val history = remember(group.key) { mutableStateListOf<NotificationRecord>() }
+        var exhausted by remember(group.key) { mutableStateOf(false) }
+        var loading by remember(group.key) { mutableStateOf(false) }
+        val listState = rememberLazyListState()
+        LaunchedEffect(group.key, showHistory) {
+            if (!showHistory) return@LaunchedEffect
+            snapshotFlow {
+                val info = listState.layoutInfo
+                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
+            }.distinctUntilChanged().filter { it }.collect {
+                while (!exhausted && !loading) {
+                    loading = true
+                    val before = history.lastOrNull()?.postedAt ?: Long.MAX_VALUE
+                    val page = runCatching { controller.loadOlder(group, before, HISTORY_PAGE) }.getOrDefault(emptyList())
+                    val shownIds = group.items.map { it.record.id }.toSet()
+                    history.addAll(page.filter { it.id !in shownIds })
+                    if (page.size < HISTORY_PAGE) exhausted = true
+                    loading = false
+                    // Keep going only while the list still doesn't fill the screen.
+                    val info = listState.layoutInfo
+                    if ((info.visibleItemsInfo.lastOrNull()?.index ?: 0) < info.totalItemsCount - 4) break
+                }
+            }
+        }
+
         LazyColumn(
             Modifier.weight(1f, fill = false),
+            state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(group.items, key = { it.sbnKey + it.record.postedAt }) { item ->
                 ItemCard(controller, group, item, autoplay)
+            }
+            if (showHistory && history.isNotEmpty()) {
+                item(key = "history-header") {
+                    Text(
+                        "EARLIER", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        color = scheme.primary, modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+                }
+                items(history, key = { "h" + it.id }) { r -> HistoryItem(controller, r) }
+            }
+            if (showHistory && loading) {
+                item(key = "history-loading") {
+                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    }
+                }
             }
         }
 
@@ -202,6 +255,7 @@ private fun ItemCard(controller: OverlayController, group: BubbleGroup, item: Po
                 relativeTime(item.record.postedAt), style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.weight(1f),
             )
+            SpeakButton { controller.speak(item.record) }
         }
         RichNotificationContent(item.record, autoplay = autoplay, showTitle = item.record.messagesJson == null)
 
@@ -232,6 +286,46 @@ private fun ItemCard(controller: OverlayController, group: BubbleGroup, item: Po
             }
             TextButton(onClick = { controller.dismissItem(group, item) }) { Text("Dismiss") }
         }
+    }
+}
+
+private const val HISTORY_PAGE = 25
+
+@Composable
+private fun SpeakButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(
+            Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Read aloud",
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** A past notification: compact until tapped, then shows everything. */
+@Composable
+private fun HistoryItem(controller: OverlayController, record: NotificationRecord) {
+    val scheme = MaterialTheme.colorScheme
+    var expanded by remember(record.id) { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.onSurface.copy(alpha = 0.03f))
+            .clickable { expanded = !expanded }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                relativeTime(record.postedAt), style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.weight(1f),
+            )
+            SpeakButton { controller.speak(record) }
+        }
+        RichNotificationContent(
+            record, autoplay = false, compact = !expanded,
+            showTitle = record.messagesJson == null,
+        )
     }
 }
 

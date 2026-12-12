@@ -9,6 +9,9 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.paging.PagingSource
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
@@ -28,7 +31,7 @@ data class MessageItem(
 /** One captured notification. History is never pruned automatically (unlimited). */
 @Entity(
     tableName = "notifications",
-    indices = [Index("postedAt"), Index("packageName"), Index("sbnKey")],
+    indices = [Index("postedAt"), Index("packageName"), Index("sbnKey"), Index("packageName", "postedAt")],
 )
 data class NotificationRecord(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -124,6 +127,30 @@ interface NotificationDao {
     )
     fun observe(q: String, pkg: String?, limit: Int): Flow<List<NotificationRecord>>
 
+    /** Paged source for the History tab: only the rows on screen are ever loaded. */
+    @Query(
+        """
+        SELECT * FROM notifications
+        WHERE (:pkg IS NULL OR packageName = :pkg)
+          AND (:q = '' OR title LIKE '%' || :q || '%' OR text LIKE '%' || :q || '%'
+               OR bigText LIKE '%' || :q || '%' OR appLabel LIKE '%' || :q || '%'
+               OR conversationTitle LIKE '%' || :q || '%' OR messagesJson LIKE '%' || :q || '%')
+        ORDER BY postedAt DESC
+        """
+    )
+    fun paging(q: String, pkg: String?): PagingSource<Int, NotificationRecord>
+
+    /** Keyset page of one app's (optionally one conversation's) history, older than [before]. */
+    @Query(
+        """
+        SELECT * FROM notifications
+        WHERE packageName = :pkg AND (:sbnKey IS NULL OR sbnKey = :sbnKey) AND postedAt < :before
+        ORDER BY postedAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun olderForApp(pkg: String, sbnKey: String?, before: Long, limit: Int): List<NotificationRecord>
+
     @Query("SELECT packageName, MAX(appLabel) AS appLabel FROM notifications GROUP BY packageName ORDER BY appLabel COLLATE NOCASE")
     fun apps(): Flow<List<AppRef>>
 
@@ -143,14 +170,21 @@ interface NotificationDao {
     suspend fun referencesTo(path: String): Int
 }
 
-@Database(entities = [NotificationRecord::class], version = 1, exportSchema = false)
+@Database(entities = [NotificationRecord::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): NotificationDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notifications_packageName_postedAt` ON `notifications` (`packageName`, `postedAt`)")
+            }
+        }
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "history.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }
