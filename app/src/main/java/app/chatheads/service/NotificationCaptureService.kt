@@ -17,7 +17,9 @@ import app.chatheads.util.Permissions
 import app.chatheads.util.TestNotifier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -35,6 +37,8 @@ class NotificationCaptureService : NotificationListenerService() {
     private var overlay: OverlayController? = null
     private val lastFingerprint = LruCache<String, Int>(500)
     private var screenSize = 0 to 0
+    /** Latest in-flight job per notification key (main thread only), so updates are handled in order. */
+    private val inFlight = HashMap<String, Job>()
 
     override fun onCreate() {
         super.onCreate()
@@ -73,7 +77,27 @@ class NotificationCaptureService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        scope.launch { handlePosted(sbn) }
+        // Callbacks arrive on the main thread. Chain each update behind the previous one for the same
+        // key: parsing (media copies) can take a while, and without this a quick follow-up message
+        // could finish first and then be overwritten in the chat head by the older, stale version.
+        val key = sbn.key
+        val previous = inFlight[key]
+        // LAZY so the job is registered before it runs (Main.immediate could otherwise finish it inline).
+        lateinit var job: Job
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                previous?.join()
+                handlePosted(sbn)
+            } catch (e: Exception) {
+                // Forget the fingerprint so an identical re-post gets another chance.
+                lastFingerprint.remove(key)
+                throw e
+            } finally {
+                if (inFlight[key] === job) inFlight.remove(key)
+            }
+        }
+        inFlight[key] = job
+        job.start()
     }
 
     private fun skip(sbn: StatusBarNotification, reason: String) {
@@ -115,6 +139,13 @@ class NotificationCaptureService : NotificationListenerService() {
         if (record) {
             val id = withContext(Dispatchers.IO) { app.db.dao().insert(parsed) }
             parsed = parsed.copy(id = id)
+        }
+        // onNotificationRemoved clears the fingerprint. If the user (or the app) dismissed the
+        // notification while we were parsing it, don't pop up a chat head for something already gone.
+        val dismissedMeanwhile = lastFingerprint.get(sbn.key) == null && s.removeBubbleWhenCleared
+        if (bubble && dismissedMeanwhile) {
+            return if (record) EventLog.add(this, sbn.packageName, "Saved to history (dismissed before the chat head appeared)")
+            else skip(sbn, "dismissed before the chat head appeared")
         }
         if (bubble) {
             overlay?.onPosted(sbn, parsed)
