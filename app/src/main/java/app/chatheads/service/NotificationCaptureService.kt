@@ -2,6 +2,7 @@ package app.chatheads.service
 
 import android.app.Notification
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -33,12 +34,14 @@ class NotificationCaptureService : NotificationListenerService() {
     private lateinit var parser: NotificationParser
     private var overlay: OverlayController? = null
     private val lastFingerprint = LruCache<String, Int>(500)
+    private var screenSize = 0 to 0
 
     override fun onCreate() {
         super.onCreate()
         parser = NotificationParser(this, app.media)
         val controller = OverlayController(this)
         overlay = controller
+        screenSize = controller.currentScreenSize()
         scope.launch { app.settingsRepo.settings.collect { controller.applySettings(it) } }
     }
 
@@ -48,6 +51,14 @@ class NotificationCaptureService : NotificationListenerService() {
         overlay = null
         scope.cancel()
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val controller = overlay ?: return
+        val (oldW, oldH) = screenSize
+        screenSize = controller.currentScreenSize()
+        controller.onScreenChanged(oldW, oldH)
     }
 
     override fun onListenerConnected() {

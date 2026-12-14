@@ -52,6 +52,8 @@ class PopupItem(
 class BubbleGroup(val key: String, val packageName: String, val appLabel: String) {
     val items = mutableStateListOf<PopupItem>()
     var avatar by mutableStateOf<Bitmap?>(null)
+    /** File the current [avatar] was decoded from; media is content-addressed, so same path = same picture. */
+    var avatarPath: String? = null
     var appIcon: Bitmap? = null
     var title by mutableStateOf<String?>(null)
     lateinit var view: BubbleView
@@ -107,7 +109,10 @@ class OverlayController(private val service: NotificationCaptureService) {
         )
         group.items.removeAll { it.sbnKey == sbn.key }
         group.items.add(0, item)
-        record.iconPath?.let { path -> BitmapFactory.decodeFile(path)?.let { group.avatar = it } }
+        // Messaging apps re-post the same avatar with every message; only decode it when it changes.
+        record.iconPath?.takeIf { it != group.avatarPath }?.let { path ->
+            BitmapFactory.decodeFile(path)?.let { group.avatar = it; group.avatarPath = path }
+        }
         group.title = record.headline()
         group.view.count = group.items.size
 
@@ -245,6 +250,27 @@ class OverlayController(private val service: NotificationCaptureService) {
             start()
         }
     }
+
+    /**
+     * Keeps chat heads on screen after a rotation, fold/unfold or resolution change: each one stays
+     * on the edge it was docked to and keeps its relative height.
+     */
+    fun onScreenChanged(oldW: Int, oldH: Int) {
+        val (sw, sh) = screenSize()
+        if (oldW <= 0 || oldH <= 0 || (sw == oldW && sh == oldH)) return
+        groups.forEach { g ->
+            val p = g.params
+            val w = g.view.width.takeIf { it > 0 } ?: (ctx.dp(settings.bubbleSizeDp) + ctx.dp(20)).toInt()
+            val h = g.view.height.takeIf { it > 0 } ?: w
+            val onLeft = p.x + w / 2 < oldW / 2
+            p.x = if (onLeft) 0 else sw - w
+            p.y = (p.y.toFloat() / oldH * sh).toInt().coerceIn(0, (sh - h).coerceAtLeast(0))
+            if (g.view.isAttachedToWindow) runCatching { wm.updateViewLayout(g.view, p) }
+        }
+    }
+
+    /** Current screen width and height in pixels. */
+    fun currentScreenSize(): Pair<Int, Int> = screenSize()
 
     private fun showTrash() {
         if (trash != null) return
