@@ -67,13 +67,14 @@ fun encodeMedia(items: List<MediaItem>): String? = if (items.isEmpty()) null els
 
 fun decodeMedia(json: String?): List<MediaItem> {
     if (json.isNullOrEmpty()) return emptyList()
-    return runCatching {
-    val arr = JSONArray(json)
-    (0 until arr.length()).map { i ->
-        val o = arr.getJSONObject(i)
-        MediaItem(o.getString("path"), o.optString("mime", "image/*"))
+    val arr = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+    // Decode entry by entry so one damaged item can't hide every other picture in the record.
+    return (0 until arr.length()).mapNotNull { i ->
+        runCatching {
+            val o = arr.getJSONObject(i)
+            MediaItem(o.getString("path"), o.optString("mime", "image/*"))
+        }.getOrNull()
     }
-    }.getOrDefault(emptyList())
 }
 
 fun encodeMessages(items: List<MessageItem>): String? = if (items.isEmpty()) null else JSONArray().apply {
@@ -91,20 +92,21 @@ fun encodeMessages(items: List<MessageItem>): String? = if (items.isEmpty()) nul
 
 fun decodeMessages(json: String?): List<MessageItem> {
     if (json.isNullOrEmpty()) return emptyList()
-    return runCatching {
-    val arr = JSONArray(json)
-    (0 until arr.length()).map { i ->
-        val o = arr.getJSONObject(i)
-        MessageItem(
-            sender = o.optString("sender").ifEmpty { null },
-            text = o.optString("text").ifEmpty { null },
-            time = o.optLong("time"),
-            mediaPath = o.optString("mediaPath").ifEmpty { null },
-            mime = o.optString("mime").ifEmpty { null },
-            isSelf = o.optBoolean("self"),
-        )
+    val arr = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+    // Decode entry by entry so one damaged message can't blank out the whole conversation.
+    return (0 until arr.length()).mapNotNull { i ->
+        runCatching {
+            val o = arr.getJSONObject(i)
+            MessageItem(
+                sender = o.optString("sender").ifEmpty { null },
+                text = o.optString("text").ifEmpty { null },
+                time = o.optLong("time"),
+                mediaPath = o.optString("mediaPath").ifEmpty { null },
+                mime = o.optString("mime").ifEmpty { null },
+                isSelf = o.optBoolean("self"),
+            )
+        }.getOrNull()
     }
-    }.getOrDefault(emptyList())
 }
 
 data class AppRef(val packageName: String, val appLabel: String)
