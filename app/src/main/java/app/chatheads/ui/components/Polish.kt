@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -150,10 +152,11 @@ fun GroupRow(
     iconColor: Color = MaterialTheme.colorScheme.primary,
     onClick: (() -> Unit)? = null,
     showChevron: Boolean = onClick != null,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = if (subtitle != null) 11.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -189,10 +192,15 @@ fun ToggleRow(
 ) {
     val haptics = LocalHapticFeedback.current
     val toggle = { v: Boolean -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(v) }
-    GroupRow(title, subtitle, icon, iconColor, onClick = { toggle(!checked) }, showChevron = false) {
+    // The whole row is one switch for TalkBack ("Title, switch, on"); the Switch itself is display-only
+    // so it isn't announced twice or focused as a separate, unlabeled control.
+    GroupRow(
+        title, subtitle, icon, iconColor, showChevron = false,
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = toggle),
+    ) {
         Switch(
             checked = checked,
-            onCheckedChange = toggle,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = Color(0xFF34C759),
                 checkedThumbColor = Color.White,

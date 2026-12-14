@@ -1,7 +1,7 @@
 package app.chatheads.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.chatheads.data.AppSettings
@@ -76,6 +79,7 @@ fun AppsScreen(settings: AppSettings, update: UpdateSettings) {
     }
     val enabledCount = list?.count { settings.isAppEnabled(it.packageName) } ?: 0
     val scheme = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = TabBarClearance)) {
         item {
@@ -118,7 +122,11 @@ fun AppsScreen(settings: AppSettings, update: UpdateSettings) {
             ) {
                 Row(
                     Modifier.fillMaxWidth()
-                        .clickable { update { it.toggleApp(app.packageName) } }
+                        // One accessible switch per app row: TalkBack reads "WhatsApp, switch, on".
+                        .toggleable(value = enabled, role = Role.Switch) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            update { s -> s.toggleApp(app.packageName) }
+                        }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -134,7 +142,7 @@ fun AppsScreen(settings: AppSettings, update: UpdateSettings) {
                     }
                     Switch(
                         checked = enabled,
-                        onCheckedChange = { update { s -> s.toggleApp(app.packageName) } },
+                        onCheckedChange = null,
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
                             uncheckedThumbColor = Color.White, uncheckedTrackColor = scheme.onSurface.copy(alpha = 0.16f),
